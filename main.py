@@ -5,7 +5,9 @@ import base64
 import json
 import re
 import os
+from dotenv import load_dotenv
 
+load_dotenv()
 app = FastAPI()
 client = Groq(api_key=os.getenv("GROQ_API_KEY", "your_key_here"))
 
