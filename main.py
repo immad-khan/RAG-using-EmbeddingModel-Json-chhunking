@@ -1,15 +1,21 @@
-from fastapi import FastAPI, UploadFile, File, Form
+from fastapi import FastAPI, UploadFile, File
 from groq import Groq
 import fitz  
 import base64
 import json
 import re
 import os
+from datetime import datetime
 from dotenv import load_dotenv
+from pathlib import Path
 
 load_dotenv()
 app = FastAPI()
 client = Groq(api_key=os.getenv("GROQ_API_KEY", "your_key_here"))
+
+# Create files directory if it doesn't exist
+FILES_DIR = Path("files")
+FILES_DIR.mkdir(exist_ok=True)
 
 
 def extract_pdf_text_pymupdf(content: bytes) -> str:
@@ -29,43 +35,40 @@ def clean_json(raw: str) -> dict:
 
 
 @app.post("/parse")
-async def parse_document(file: UploadFile = File(...), doc_type: str = Form(...)):
+async def parse_document(file: UploadFile = File(...)):
     content = await file.read()  # ✅ read once into bytes
 
-    if file.content_type == "application/pdf":
-        text = extract_pdf_text_pymupdf(content)  # ✅ pass bytes directly
-        prompt = f"Extract {doc_type} details from this text into a JSON object: {text}"
-        model = "llama-3.3-70b-versatile"
-        messages = [{"role": "user", "content": prompt}]
+    # Only accept PDF files
+    if file.content_type != "application/pdf":
+        return {"error": "Only PDF files are supported"}
 
-        response = client.chat.completions.create(
-            model=model,
-            messages=messages,
-            response_format={"type": "json_object"},  # ✅ safe for text models only
-        )
-    else:
-        base64_image = base64.b64encode(content).decode("utf-8")
-        mime = file.content_type or "image/jpeg"
-        prompt = f"Parse this {doc_type} image into a structured JSON format. Return only valid JSON."
-        model = "llama-3.2-90b-vision-preview"
-        messages = [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64_image}"}},
-                ],
-            }
-        ]
+    # Extract text from PDF
+    text = extract_pdf_text_pymupdf(content)
+    prompt = f"Extract all relevant information from this document into a structured JSON object. Return only valid JSON:\n\n{text}"
+    model = "llama-3.3-70b-versatile"
+    messages = [{"role": "user", "content": prompt}]
 
-        response = client.chat.completions.create(
-            model=model,
-            messages=messages,
-            # ✅ NO response_format here — vision models don't support it on Groq
-        )
+    response = client.chat.completions.create(
+        model=model,
+        messages=messages,
+        response_format={"type": "json_object"},
+    )
 
     raw = response.choices[0].message.content
-    return clean_json(raw)  # ✅ handles markdown-wrapped JSON from vision model
+    extracted_data = clean_json(raw)
+    
+    # Save JSON to file with timestamp
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"parsed_{timestamp}.json"
+    filepath = FILES_DIR / filename
+    
+    with open(filepath, "w", encoding="utf-8") as f:
+        json.dump(extracted_data, f, indent=2, ensure_ascii=False)
+    
+    return {
+        "data": extracted_data,
+        "saved_file": str(filepath)
+    }
 
 
 if __name__ == "__main__":
