@@ -8,22 +8,31 @@ import os
 from datetime import datetime
 from dotenv import load_dotenv
 from pathlib import Path
-import chromadb
-from sentence_transformers import SentenceTransformer
+
+# Optional imports for RAG - graceful fallback if not installed
+try:
+    import chromadb
+    from sentence_transformers import SentenceTransformer
+    RAG_ENABLED = True
+except ImportError:
+    RAG_ENABLED = False
 
 load_dotenv()
 app = FastAPI()
 client = Groq(api_key=os.getenv("GROQ_API_KEY", "your_key_here"))
 
-# Initialize Chroma DB and embedding model
-chroma_client = chromadb.Client()
-embedding_model = SentenceTransformer('all-MiniLM-L6-v2')
+# Initialize Chroma DB and embedding model only if available
+chroma_client = None
+embedding_model = None
+collection = None
 
-# Create/get collection for storing document embeddings
-collection = chroma_client.get_or_create_collection(
-    name="pdf_documents",
-    metadata={"hnsw:space": "cosine"}
-)
+if RAG_ENABLED:
+    chroma_client = chromadb.Client()
+    embedding_model = SentenceTransformer('all-MiniLM-L6-v2')
+    collection = chroma_client.get_or_create_collection(
+        name="pdf_documents",
+        metadata={"hnsw:space": "cosine"}
+    )
 
 # Create files directory if it doesn't exist
 FILES_DIR = Path("files")
@@ -86,23 +95,30 @@ async def parse_document(file: UploadFile = File(...)):
     doc_id = f"doc_{timestamp}"
     doc_text = json.dumps(extracted_data, ensure_ascii=False)
     
-    # Split into chunks for better retrieval
-    chunks = split_into_chunks(doc_text, chunk_size=500)
+    vectors_stored = 0
     
-    for idx, chunk in enumerate(chunks):
-        chunk_id = f"{doc_id}_chunk_{idx}"
-        embedding = embedding_model.encode(chunk).tolist()
-        collection.add(
-            ids=[chunk_id],
-            embeddings=[embedding],
-            documents=[chunk],
-            metadatas=[{"source": filename, "chunk_index": idx}]
-        )
+    # Store in Chroma DB for RAG if available
+    if RAG_ENABLED:
+        try:
+            chunks = split_into_chunks(doc_text, chunk_size=500)
+            for idx, chunk in enumerate(chunks):
+                chunk_id = f"{doc_id}_chunk_{idx}"
+                embedding = embedding_model.encode(chunk).tolist()
+                collection.add(
+                    ids=[chunk_id],
+                    embeddings=[embedding],
+                    documents=[chunk],
+                    metadatas=[{"source": filename, "chunk_index": idx}]
+                )
+            vectors_stored = len(chunks)
+        except Exception as e:
+            print(f"Warning: Failed to store vectors in Chroma: {e}")
     
     return {
         "data": extracted_data,
         "saved_file": str(filepath),
-        "vectors_stored": len(chunks)
+        "vectors_stored": vectors_stored,
+        "rag_enabled": RAG_ENABLED
     }
 
 
@@ -117,51 +133,67 @@ def split_into_chunks(text: str, chunk_size: int = 500) -> list:
 @app.post("/chat")
 async def chat_with_rag(chat_query: ChatQuery):
     """Chat endpoint with RAG - retrieves relevant context from stored documents."""
+    if not RAG_ENABLED:
+        return {
+            "query": chat_query.query,
+            "response": "RAG is not available. Please install chromadb and sentence-transformers.",
+            "context_used": 0,
+            "error": "RAG dependencies not installed"
+        }
+    
     query = chat_query.query
     top_k = chat_query.top_k
     
-    # Embed the query
-    query_embedding = embedding_model.encode(query).tolist()
-    
-    # Retrieve relevant documents from Chroma
-    results = collection.query(
-        query_embeddings=[query_embedding],
-        n_results=top_k
-    )
-    
-    # Prepare context from retrieved documents
-    context = ""
-    if results["documents"] and len(results["documents"]) > 0:
-        for doc in results["documents"][0]:
-            context += doc + "\n"
-    
-    # Generate response with RAG
-    system_prompt = """You are a helpful assistant that answers questions based on provided document context. 
-    Use the provided context to answer the user's question accurately. 
-    If the context doesn't contain relevant information, say so clearly."""
-    
-    rag_prompt = f"""Context from documents:
-    {context}
-    
-    User question: {query}"""
-    
-    messages = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": rag_prompt}
-    ]
-    
-    response = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
-        messages=messages,
-        temperature=0.7,
-        max_tokens=1024
-    )
-    
-    return {
-        "query": query,
-        "response": response.choices[0].message.content,
-        "context_used": len(results["documents"][0]) if results["documents"] else 0
-    }
+    try:
+        # Embed the query
+        query_embedding = embedding_model.encode(query).tolist()
+        
+        # Retrieve relevant documents from Chroma
+        results = collection.query(
+            query_embeddings=[query_embedding],
+            n_results=top_k
+        )
+        
+        # Prepare context from retrieved documents
+        context = ""
+        if results["documents"] and len(results["documents"]) > 0:
+            for doc in results["documents"][0]:
+                context += doc + "\n"
+        
+        # Generate response with RAG
+        system_prompt = """You are a helpful assistant that answers questions based on provided document context. 
+        Use the provided context to answer the user's question accurately. 
+        If the context doesn't contain relevant information, say so clearly."""
+        
+        rag_prompt = f"""Context from documents:
+        {context}
+        
+        User question: {query}"""
+        
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": rag_prompt}
+        ]
+        
+        response = client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=messages,
+            temperature=0.7,
+            max_tokens=1024
+        )
+        
+        return {
+            "query": query,
+            "response": response.choices[0].message.content,
+            "context_used": len(results["documents"][0]) if results["documents"] else 0
+        }
+    except Exception as e:
+        return {
+            "query": query,
+            "response": f"Error processing query: {str(e)}",
+            "context_used": 0,
+            "error": str(e)
+        }
 
 
 if __name__ == "__main__":

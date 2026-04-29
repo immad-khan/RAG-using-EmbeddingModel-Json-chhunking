@@ -15,8 +15,7 @@ if "documents_loaded" not in st.session_state:
 # ============================================
 # SECTION 1: PDF Upload and Extraction
 # ============================================
-st.header("📄 Step 1: Upload & Extract PDF")
-st.markdown("Upload a single PDF file to extract and save its data as JSON.")
+st.header("Upload PDF")
 
 uploaded_file = st.file_uploader("Upload PDF", type=["pdf"])
 
@@ -48,7 +47,7 @@ if uploaded_file and st.button("🚀 Extract & Save"):
 # ============================================
 # SECTION 2: RAG Chat Interface
 # ============================================
-st.header("💬 Step 2: Chat with Your Documents (RAG)")
+st.header("Chat")
 st.markdown("Ask questions about your uploaded documents. The chatbot uses RAG to retrieve relevant context.")
 
 # Create columns for chat input
@@ -107,5 +106,3 @@ if st.session_state.chat_history:
     if st.button("🗑️ Clear Chat History"):
         st.session_state.chat_history = []
         st.rerun()
-        except Exception as e:
-            st.error(f"Error: {e}")
