@@ -1,0 +1,141 @@
+{
+  "factsheet": {
+    "title": "Commercial Bamboo Plantation",
+    "system": "PQNK (Paedar Qudratti Nizam Kashatqari) System"
+  },
+  "why_bamboo": {
+    "reasons": [
+      "Regenerates Soil",
+      "Carbon Sequestration",
+      "Resilient & Low-Input",
+      "High Economic Return",
+      "Biodiversity Support"
+    ]
+  },
+  "climate_soil_species": {
+    "climate": {
+      "rainfall": "700-3000 mm",
+      "temperature": "-5°C to 45°C"
+    },
+    "soil": {
+      "type": "Deep loams rich in organic matter",
+      "avoid": "Waterlogged/saline soils"
+    },
+    "species": [
+      {
+        "name": "Dendrocalamus asper",
+        "uses": [
+          "Construction",
+          "Timber",
+          "Shoots"
+        ]
+      },
+      {
+        "name": "Bambusa balcooa",
+        "uses": [
+          "Strong poles",
+          "Scaffolding"
+        ]
+      },
+      {
+        "name": "Guadua angustifolia",
+        "uses": [
+          "High-strength structural bamboo"
+        ]
+      },
+      {
+        "name": "Phyllostachys edulis (Moso)",
+        "uses": [
+          "Timber",
+          "International markets"
+        ]
+      },
+      {
+        "name": "Bambusa tulda",
+        "uses": [
+          "Pulp",
+          "Paper"
+        ]
+      }
+    ]
+  },
+  "land_preparation": {
+    "phases": [
+      {
+        "name": "Foundation Phase (Pre-Planting)",
+        "steps": [
+          "Break the Hardpan",
+          "Correct Soil Chemistry (if needed)",
+          "Build Living Soil"
+        ]
+      },
+      {
+        "name": "Planting Phase (The PQNK Cycle)",
+        "steps": [
+          "Prepare material (tissue-cultured plants or healthy rhizome divisions)",
+          "Spacing (10 ft x 6 ft)",
+          "No-Till Planting"
+        ]
+      }
+    ]
+  },
+  "management": {
+    "watering": {
+      "method": "Demand-Based Soil Atmosphere Management",
+      "schedule": "As needed, not on a fixed calendar schedule"
+    },
+    "nutrients": {
+      "method": "Natural nutrient cycling via soil biology",
+      "sources": [
+        "Permanent mulch layer",
+        "Natural leaf litter accumulation"
+      ]
+    },
+    "weeds_pests_diseases": {
+      "method": "No chemical herbicides or pesticides",
+      "control": "Thick mulch and shade after canopy closure"
+    }
+  },
+  "intercropping_biodiversity": {
+    "years": "1-3",
+    "crops": [
+      "Turmeric",
+      "Ginger",
+      "Sweet potato",
+      "Cowpea",
+      "Beans",
+      "Medicinal herbs"
+    ],
+    "rule": "Maintain native grasses/flowering strips between rows, integrate trees/shrubs"
+  },
+  "harvesting_economics": {
+    "harvesting": {
+      "start": "Year 3-4",
+      "percentage": "20-30% of mature culms/year"
+    },
+    "yield": {
+      "biomass": "6-15 tons/acre/year",
+      "shoots": "2-4 tons/acre/year"
+    },
+    "economics": {
+      "costs": "Primary cost is planting material",
+      "returns": "First revenue in Year 3, peak profitability from Year 4-25"
+    }
+  },
+  "pqnk_summary": {
+    "principles": [
+      "No-Till Forever",
+      "Permanent Soil Armor",
+      "Feed the Ecosystem, Not the Plant",
+      "Design for Infiltration",
+      "Embrace Biodiversity",
+      "Close the Loop"
+    ]
+  },
+  "contact": {
+    "website": "https://www.facebook.com/Pedaver",
+    "youtube": "https://www.youtube.com/@pedaverpqnk3167/videos",
+    "email": "pedaver@gmail.com",
+    "phone": "+92 320 677 6666"
+  }
+}

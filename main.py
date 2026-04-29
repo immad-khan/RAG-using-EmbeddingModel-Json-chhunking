@@ -1,21 +1,38 @@
 from fastapi import FastAPI, UploadFile, File
+from pydantic import BaseModel
 from groq import Groq
 import fitz  
-import base64
 import json
 import re
 import os
 from datetime import datetime
 from dotenv import load_dotenv
 from pathlib import Path
+import chromadb
+from sentence_transformers import SentenceTransformer
 
 load_dotenv()
 app = FastAPI()
 client = Groq(api_key=os.getenv("GROQ_API_KEY", "your_key_here"))
 
+# Initialize Chroma DB and embedding model
+chroma_client = chromadb.Client()
+embedding_model = SentenceTransformer('all-MiniLM-L6-v2')
+
+# Create/get collection for storing document embeddings
+collection = chroma_client.get_or_create_collection(
+    name="pdf_documents",
+    metadata={"hnsw:space": "cosine"}
+)
+
 # Create files directory if it doesn't exist
 FILES_DIR = Path("files")
 FILES_DIR.mkdir(exist_ok=True)
+
+
+class ChatQuery(BaseModel):
+    query: str
+    top_k: int = 3
 
 
 def extract_pdf_text_pymupdf(content: bytes) -> str:
@@ -65,9 +82,85 @@ async def parse_document(file: UploadFile = File(...)):
     with open(filepath, "w", encoding="utf-8") as f:
         json.dump(extracted_data, f, indent=2, ensure_ascii=False)
     
+    # Store in Chroma DB for RAG
+    doc_id = f"doc_{timestamp}"
+    doc_text = json.dumps(extracted_data, ensure_ascii=False)
+    
+    # Split into chunks for better retrieval
+    chunks = split_into_chunks(doc_text, chunk_size=500)
+    
+    for idx, chunk in enumerate(chunks):
+        chunk_id = f"{doc_id}_chunk_{idx}"
+        embedding = embedding_model.encode(chunk).tolist()
+        collection.add(
+            ids=[chunk_id],
+            embeddings=[embedding],
+            documents=[chunk],
+            metadatas=[{"source": filename, "chunk_index": idx}]
+        )
+    
     return {
         "data": extracted_data,
-        "saved_file": str(filepath)
+        "saved_file": str(filepath),
+        "vectors_stored": len(chunks)
+    }
+
+
+def split_into_chunks(text: str, chunk_size: int = 500) -> list:
+    """Split text into overlapping chunks."""
+    chunks = []
+    for i in range(0, len(text), chunk_size - 100):  # 100 char overlap
+        chunks.append(text[i:i + chunk_size])
+    return chunks
+
+
+@app.post("/chat")
+async def chat_with_rag(chat_query: ChatQuery):
+    """Chat endpoint with RAG - retrieves relevant context from stored documents."""
+    query = chat_query.query
+    top_k = chat_query.top_k
+    
+    # Embed the query
+    query_embedding = embedding_model.encode(query).tolist()
+    
+    # Retrieve relevant documents from Chroma
+    results = collection.query(
+        query_embeddings=[query_embedding],
+        n_results=top_k
+    )
+    
+    # Prepare context from retrieved documents
+    context = ""
+    if results["documents"] and len(results["documents"]) > 0:
+        for doc in results["documents"][0]:
+            context += doc + "\n"
+    
+    # Generate response with RAG
+    system_prompt = """You are a helpful assistant that answers questions based on provided document context. 
+    Use the provided context to answer the user's question accurately. 
+    If the context doesn't contain relevant information, say so clearly."""
+    
+    rag_prompt = f"""Context from documents:
+    {context}
+    
+    User question: {query}"""
+    
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": rag_prompt}
+    ]
+    
+    response = client.chat.completions.create(
+        model="llama-3.3-70b-versatile",
+        messages=messages,
+        temperature=0.7,
+        max_tokens=1024
+    )
+    
+    return {
+        "query": query,
+        "response": response.choices[0].message.content,
+        "context_used": len(results["documents"][0]) if results["documents"] else 0
     }
 
 
